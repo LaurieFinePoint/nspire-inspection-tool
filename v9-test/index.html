@@ -1262,8 +1262,8 @@
         <div id="calc-sample-note" style="display:none;font-size:12px;color:var(--gray-600);margin-top:6px;line-height:1.5"></div>
       </div>
       <div class="form-group" id="sample-reason-wrap" style="display:none">
-        <label>Reason for changing the required sample size *</label>
-        <input type="text" id="sample-reason" placeholder="e.g. FreeAgent unit counts are wrong; per Laurie use 8">
+        <label>Explain the change in sample size *</label>
+        <input type="text" id="sample-reason" placeholder="Explain why the sample size was changed">
       </div>
       <div id="sample-status" style="display:none;border-radius:8px;padding:10px 14px;font-size:13px;margin-bottom:4px;line-height:1.5"></div>
       <div class="form-group">
@@ -2418,6 +2418,10 @@ function buildSummary() {
   var reqSample = document.getElementById('required-sample') ? (document.getElementById('required-sample').value || '--') : '--';
   var sampleMet = reqSample === '--' || state.units.length >= parseInt(reqSample, 10);
   html += '<div class="summary-stat"><span class="summary-stat-label">Required Sample</span><span class="summary-stat-val" style="color:' + (sampleMet ? 'var(--green)' : 'var(--red)') + '">' + reqSample + (sampleMet ? ' (met)' : ' (NOT MET)') + '</span></div>';
+  var pSamp = collectProject();
+  if (pSamp.calcSample && pSamp.requiredSample !== pSamp.calcSample) {
+    html += '<div class="summary-stat"><span class="summary-stat-label">Sample Size Change</span><span class="summary-stat-val">Calculated ' + escHtml(pSamp.calcSample) + '. ' + (pSamp.sampleReason ? escHtml(pSamp.sampleReason) : '<span style="color:var(--red)">Reason missing</span>') + '</span></div>';
+  }
   html += '</div>';
   html += '<div style="padding:10px 16px 4px;font-size:11px;font-weight:700;color:var(--gray-400);text-transform:uppercase;letter-spacing:0.06em">Determination</div>';
   html += '<div class="summary-card-body" style="padding-top:4px;padding-bottom:14px">';
@@ -2642,7 +2646,7 @@ function buildChecklistPdf() {
   // Inspection record
   var req = parseInt(p.requiredSample, 10);
   var sampleTxt = p.requiredSample ? (state.units.length >= req ? p.requiredSample + ' (met)' : p.requiredSample + ' (NOT MET: ' + state.units.length + ' inspected)') : '';
-  if (sampleTxt && p.calcSample && p.requiredSample !== p.calcSample) sampleTxt += '\nChanged by inspector from ' + p.calcSample + ' calculated: ' + (p.sampleReason || '');
+  if (sampleTxt && p.calcSample && p.requiredSample !== p.calcSample) sampleTxt += '\nChanged from ' + p.calcSample + ' (calculated). Explanation: ' + (p.sampleReason || '');
   var addr = [p.address, p.city, p.state].filter(Boolean).join(', ');
   var rows = [
     ['Property', p.name],
@@ -2825,7 +2829,9 @@ function exportPDF() {
   var out;
   try { out = checklistPdfFile(); }
   catch (e) { alert('The checklist PDF could not be created: ' + e.message); return; }
-  if (out.file && navigator.canShare && navigator.canShare({ files: [out.file] })) {
+  var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // iPad/iPhone: share menu (Save to Files). Computers: plain download to the Downloads folder.
+  if (isIOS && out.file && navigator.canShare && navigator.canShare({ files: [out.file] })) {
     navigator.share({ files: [out.file], title: out.name }).catch(function(err) {
       if (err && err.name !== 'AbortError') downloadBlob(out.blob, out.name);
     });
@@ -3336,7 +3342,7 @@ function missingFields() {
   if (!p.inspector) m.push('Inspector');
   if (!p.totalUnits) m.push('Total units at property');
   if (!p.requiredSample) m.push('Required sample size');
-  else if (p.calcSample && p.requiredSample !== p.calcSample && !p.sampleReason) m.push('Reason for changing the required sample size');
+  else if (p.calcSample && p.requiredSample !== p.calcSample && !p.sampleReason) m.push('Explanation of the change in sample size');
   if (state.areas.units && state.units.length === 0) m.push('Units inspected');
   var needRep = Object.keys(state.findings || {}).length > 0;
   if (needRep && !rep.name) m.push('Property representative name');
@@ -3625,7 +3631,7 @@ function sendAcknowledgment() {
   wn24.style.cssText = 'background:#fdf3f2;border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:14px;color:#2d3344;line-height:1.8';
   wn24.innerHTML = '<strong style="display:block;margin-bottom:6px;color:#c0392b">⚠️ Before you tap Send:</strong>'
     + '<strong>Step 1.</strong> Your mail app will open with the 24-hour notice pre-filled in the email body.<br>'
-    + '<strong>Step 2.</strong> Check that the From address shows <strong>' + inspEmail2 + '</strong>. If not, tap From and select the correct account.<br>'
+    + '<strong>Step 2.</strong> Check that the From address is your FinePoint email. Inspections@FinePointAssociates.com is copied automatically.<br>'
     + '<strong>Step 3.</strong> Tap Send. No PDF attachment is needed — the notice is in the email body.';
   var ba = document.createElement('button');
   ba.style.cssText = 'width:100%;background:#c0392b;color:white;border:none;border-radius:12px;padding:14px;font-size:15px;font-weight:700;cursor:pointer;margin-bottom:10px';
@@ -3817,7 +3823,7 @@ function sendFollowUpEmail() {
   info.innerHTML = '<strong style="display:block;margin-bottom:6px">&#9888; Before you tap Send:</strong>'
     + '<strong>Step 1.</strong> Your mail app will open with the email pre-filled.<br>'
     + '<strong>Step 2.</strong> Tap the paperclip icon and attach the PDF report you just saved.<br>'
-    + '<strong>Step 3.</strong> Check that the From address shows <strong>' + inspEmail + '</strong>. If not, tap From and select the correct account.<br>'
+    + '<strong>Step 3.</strong> Check that the From address is your FinePoint email. Inspections@FinePointAssociates.com is copied automatically.<br>'
     + '<strong>Step 4.</strong> Tap Send.';
   var b1 = document.createElement('button');
   b1.style.cssText = 'width:100%;background:#1a2744;color:white;border:none;border-radius:12px;padding:14px;font-size:15px;font-weight:700;cursor:pointer;margin-bottom:10px';
