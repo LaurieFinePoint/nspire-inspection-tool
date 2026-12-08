@@ -2377,6 +2377,7 @@ function locationLabel(f) {
 function buildSummary() {
   var findings = getAllFindings();
   var isCompliant = findings.length === 0;
+  var allFixed = findings.length > 0 && findings.every(function(f){ return f.corrected; });
   var sitefindings = findings.filter(function(f) { return !f.unitId; });
   var unitFindings = findings.filter(function(f) { return f.unitId; });
   var urgent = findings.filter(function(f) { return f.def.tf === '24 hours'; });
@@ -2394,13 +2395,14 @@ function buildSummary() {
   // Header with logo - hidden from screen, shown on print
   html += '<div class="report-header" style="display:flex;align-items:center;justify-content:space-between;padding:16px 0 12px;border-bottom:3px solid var(--navy);margin-bottom:16px">';
   html += '<img src="' + LOGO_SRC + '" style="height:48px;object-fit:contain" alt="FinePoint Associates">';
-  html += '<div style="text-align:right"><div style="font-size:11px;color:var(--gray-500);font-weight:600;text-transform:uppercase;letter-spacing:0.06em">Physical Inspection Report</div>';
+  html += '<div style="text-align:right"><div style="font-size:11px;color:var(--gray-500);font-weight:600;text-transform:uppercase;letter-spacing:0.06em">Physical Inspection Checklist</div>';
   html += '<div style="font-size:10px;color:var(--gray-400)">Conducted in accordance with NSPIRE Property Standards</div></div>';
   html += '</div>';
 
   // Inspection record card - compliance banner embedded at the end of the card
   html += '<div class="summary-card">';
   html += '<div class="summary-card-header">FinePoint Physical Inspection Record</div>';
+  html += '<div style="padding:8px 16px 0;font-size:12px;color:var(--gray-600);font-style:italic">This checklist records conditions observed on the inspection date. It is not FinePoint\'s final monitoring report, which is issued separately.</div>';
   html += '<div style="padding:10px 16px 4px;font-size:11px;font-weight:700;color:var(--gray-400);text-transform:uppercase;letter-spacing:0.06em">Property</div>';
   html += '<div class="summary-card-body" style="padding-top:4px">';
   html += '<div class="summary-stat"><span class="summary-stat-label">Property Name</span><span class="summary-stat-val">' + (p.name || '--') + '</span></div>';
@@ -2426,11 +2428,13 @@ function buildSummary() {
   html += '<div style="padding:10px 16px 4px;font-size:11px;font-weight:700;color:var(--gray-400);text-transform:uppercase;letter-spacing:0.06em">Determination</div>';
   html += '<div class="summary-card-body" style="padding-top:4px;padding-bottom:14px">';
   html += '<div class="summary-stat" style="border:none"><span class="summary-stat-label">Status</span>';
-  html += '<span class="summary-stat-val ' + (isCompliant ? 'green' : 'red') + '">' + (isCompliant ? 'Substantially Compliant' : 'Deficiencies Identified — ' + plural(findings.length, 'deficiency', 'deficiencies')) + '</span></div>';
+  html += '<span class="summary-stat-val ' + (isCompliant ? 'green' : 'red') + '">' + (isCompliant ? 'Substantially Compliant' : allFixed ? 'All Corrected On Site — ' + plural(findings.length, 'deficiency', 'deficiencies') : 'Deficiencies Identified — ' + plural(findings.length, 'deficiency', 'deficiencies')) + '</span></div>';
   html += '</div>';
   // Compliance result banner embedded inside card — keeps it on same page as inspection record
   if (isCompliant) {
     html += '<div style="margin:0 16px 16px;background:var(--green-bg);border:2px solid var(--green);border-radius:var(--radius);padding:14px;text-align:center"><strong style="color:var(--green);font-size:15px">SUBSTANTIALLY COMPLIANT</strong><br><span style="color:var(--gray-600);font-size:12px">The property meets applicable property standards. No NSPIRE deficiencies were identified during this inspection.</span></div>';
+  } else if (allFixed) {
+    html += '<div style="margin:0 16px 16px;background:var(--green-bg);border:2px solid var(--green);border-radius:var(--radius);padding:14px;text-align:center"><strong style="color:var(--green);font-size:15px">DEFICIENCIES IDENTIFIED — ALL CORRECTED ON SITE</strong><br><span style="color:var(--gray-600);font-size:12px">' + plural(findings.length, 'deficiency was', 'deficiencies were') + ' identified and corrected during the inspection. No further action is required.</span></div>';
   } else {
     html += '<div style="margin:0 16px 16px;background:var(--red-bg);border:2px solid var(--red);border-radius:var(--radius);padding:14px;text-align:center"><strong style="color:var(--red);font-size:15px">DEFICIENCIES IDENTIFIED — CORRECTION REQUIRED</strong><br><span style="color:var(--gray-600);font-size:12px">' + plural(findings.length, 'deficiency was', 'deficiencies were') + ' identified during this inspection.</span></div>';
   }
@@ -2557,7 +2561,7 @@ function buildSummary() {
   }
   if (sent.notice24 || sent.checklist) {
     html += '<div class="sent-log">' + (sent.notice24 ? '&#10003; 24-hour notice email opened ' + fmtStamp(sent.notice24) + '<br>' : '')
-      + (sent.checklist ? '&#10003; ' + (isCompliant ? 'Copy to Inspections@ opened ' : 'Checklist email opened ') + fmtStamp(sent.checklist) : '') + '</div>';
+      + (sent.checklist ? '&#10003; ' + ((isCompliant || allFixed) ? 'Copy to Inspections@ opened ' : 'Checklist email opened ') + fmtStamp(sent.checklist) : '') + '</div>';
   }
   if (openUrgentCount > 0 && !sent.notice24) {
     html += '<div style="background:#fdf3f2;border:2px solid var(--red);border-radius:10px;padding:14px 16px;margin-bottom:12px;font-size:13px;color:var(--red);line-height:1.6">'
@@ -2569,11 +2573,11 @@ function buildSummary() {
     + '<strong style="color:var(--navy);display:block;margin-bottom:6px">Complete these steps in order:</strong>'
     + '<strong>Step ' + (n++) + '.</strong> Save Checklist PDF &mdash; choose <strong>Save to Files</strong>.<br>'
     + (openUrgentCount > 0 ? '<strong>Step ' + (n++) + '.</strong> Send 24-Hour Notice.<br>' : '')
-    + (!isCompliant ? '<strong>Step ' + (n++) + '.</strong> Send Checklist Email &mdash; attach the PDF you saved in Step 1.<br>' : '<strong>Step ' + (n++) + '.</strong> Send Checklist Copy to Inspections@ &mdash; attach the PDF you saved in Step 1. No email goes to the property.<br>')
+    + (!(isCompliant || allFixed) ? '<strong>Step ' + (n++) + '.</strong> Send Checklist Email &mdash; attach the PDF you saved in Step 1.<br>' : '<strong>Step ' + (n++) + '.</strong> Send Checklist Copy to Inspections@ &mdash; attach the PDF you saved in Step 1. No email goes to the property.<br>')
     + '</div>';
   html += '<button class="btn-export" style="background:var(--navy);color:white" onclick="if(guardComplete())exportPDF()">&#128190; Save Checklist PDF</button>';
   if (openUrgentCount > 0) html += '<button class="btn-export" style="background:var(--red);color:white" onclick="if(guardComplete())openAckModal()">&#9888;&#65039; Send 24-Hour Notice</button>';
-  if (!isCompliant) html += '<button class="btn-export" style="background:var(--navy-light);color:white" onclick="if(guardComplete())openFollowUpEmailModal()">&#128231; Send Checklist Email</button>';
+  if (!(isCompliant || allFixed)) html += '<button class="btn-export" style="background:var(--navy-light);color:white" onclick="if(guardComplete())openFollowUpEmailModal()">&#128231; Send Checklist Email</button>';
   else html += '<button class="btn-export" style="background:var(--green);color:white" onclick="if(guardComplete())sendCompliantCopy()">&#128231; Send Checklist Copy to Inspections@</button>';
   html += '<button class="btn-export" style="background:white;color:var(--navy);border:2px solid var(--navy)" onclick="goHome()">Back to My Inspections</button>';
   html += '<p class="export-note">Everything is saved on this device automatically. This inspection stays in My Inspections until you delete it.</p>';
@@ -2636,7 +2640,7 @@ function buildChecklistPdf() {
     doc.addImage(LOGO_SRC, 'JPEG', M, y - 6, lw, lh);
   } catch (e) {}
   doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor.apply(doc, NAVY);
-  doc.text('PHYSICAL INSPECTION REPORT', PW - M, y + 12, { align: 'right' });
+  doc.text('PHYSICAL INSPECTION CHECKLIST', PW - M, y + 12, { align: 'right' });
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor.apply(doc, GRAY);
   doc.text('Conducted in accordance with NSPIRE Property Standards', PW - M, y + 26, { align: 'right' });
   y += 46;
@@ -2666,17 +2670,22 @@ function buildChecklistPdf() {
     styles: { font: 'helvetica', fontSize: 9.5, cellPadding: { top: 3.5, bottom: 3.5, left: 6, right: 6 }, textColor: NAVY, lineColor: LIGHT, lineWidth: { bottom: 0.5 } },
     columnStyles: { 0: { cellWidth: 140, textColor: GRAY }, 1: { fontStyle: 'bold' } }
   });
-  y = doc.lastAutoTable.finalY + 14;
+  y = doc.lastAutoTable.finalY + 8;
+  doc.setFont('helvetica', 'italic'); doc.setFontSize(8.5); doc.setTextColor.apply(doc, GRAY);
+  doc.text("This checklist records conditions observed on the inspection date. It is not FinePoint's final monitoring report, which is issued separately.", M, y + 8, { maxWidth: CW });
+  y += 24;
 
   // Status box
-  var boxColor = findings.length ? RED : GREEN;
+  var allFixed = findings.length > 0 && open24.length + open30.length === 0;
+  var boxColor = (findings.length && !allFixed) ? RED : GREEN;
   var title = findings.length ? 'DEFICIENCIES IDENTIFIED — CORRECTION REQUIRED' : 'SUBSTANTIALLY COMPLIANT';
   if (findings.length && open24.length + open30.length === 0) title = 'DEFICIENCIES IDENTIFIED — ALL CORRECTED ON SITE';
   var lines = [];
   if (!findings.length) {
     lines.push('The property meets applicable property standards. No NSPIRE deficiencies were identified during this inspection.');
   } else {
-    lines.push(plural(findings.length, 'deficiency was', 'deficiencies were') + ' identified during this inspection' + (fixed.length ? ' (' + fixed.length + ' corrected on site).' : '.'));
+    if (allFixed) lines.push(plural(findings.length, 'deficiency was', 'deficiencies were') + ' identified and corrected during the inspection. No further action is required.');
+    else lines.push(plural(findings.length, 'deficiency was', 'deficiencies were') + ' identified during this inspection' + (fixed.length ? ' (' + fixed.length + ' corrected on site).' : '.'));
     if (open24.length) lines.push(plural(open24.length, 'item requires', 'items require') + ' correction within 24 hours of the inspection.');
     if (open30.length) lines.push(plural(open30.length, 'item requires', 'items require') + ' correction by ' + dueDate30(p) + ' (30 days from the inspection date).');
   }
@@ -2686,7 +2695,8 @@ function buildChecklistPdf() {
   var boxH = 26 + wrapped.length * 13 + 8;
   ensure(boxH + 10);
   doc.setDrawColor.apply(doc, boxColor); doc.setLineWidth(1.5);
-  doc.setFillColor(findings.length ? 253 : 240, findings.length ? 243 : 250, findings.length ? 242 : 245);
+  var red = findings.length && !allFixed;
+  doc.setFillColor(red ? 253 : 240, red ? 243 : 250, red ? 242 : 245);
   doc.roundedRect(M, y, CW, boxH, 6, 6, 'FD');
   doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.setTextColor.apply(doc, boxColor);
   doc.text(title, PW / 2, y + 18, { align: 'center' });
@@ -3344,7 +3354,7 @@ function missingFields() {
   if (!p.requiredSample) m.push('Required sample size');
   else if (p.calcSample && p.requiredSample !== p.calcSample && !p.sampleReason) m.push('Explanation of the change in sample size');
   if (state.areas.units && state.units.length === 0) m.push('Units inspected');
-  var needRep = Object.keys(state.findings || {}).length > 0;
+  var needRep = Object.keys(state.findings || {}).some(function(k) { return !(state.corrected || {})[k]; });
   if (needRep && !rep.name) m.push('Property representative name');
   if (needRep && !rep.email) m.push('Property representative email');
   else if (rep.email && !/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(rep.email)) m.push('Property representative email (it does not look like a valid address)');
@@ -3692,8 +3702,10 @@ function markComplete() {
 function sendCompliantCopy() {
   var p = collectProject();
   var sd = p.date ? new Date(p.date+'T12:00:00').toLocaleDateString('en-US',{month:'numeric',day:'numeric',year:'2-digit'}) : '';
-  var subject = 'NSPIRE Inspection Checklist (no deficiencies) - ' + p.name + (sd ? ' - ' + sd : '');
-  var body = 'Attached is the inspection checklist for ' + p.name + ', inspected on ' + inspDateLong(p) + ' by ' + p.inspector + '. No deficiencies were observed. This copy is for FinePoint records; nothing was sent to the property.';
+  var nf = Object.keys(state.findings || {}).length;
+  var what = nf ? 'all deficiencies corrected on site' : 'no deficiencies';
+  var subject = 'NSPIRE Inspection Checklist (' + what + ') - ' + p.name + (sd ? ' - ' + sd : '');
+  var body = 'Attached is the inspection checklist for ' + p.name + ', inspected on ' + inspDateLong(p) + ' by ' + p.inspector + '. ' + (nf ? plural(nf, 'deficiency was', 'deficiencies were') + ' identified and corrected during the inspection. No further action is required.' : 'No deficiencies were observed.') + ' This copy is for FinePoint records; nothing was sent to the property.';
   if (!confirm('Your mail app will open with an email to Inspections@FinePointAssociates.com.\n\nBefore you tap Send, tap the paperclip and attach the checklist PDF you saved.')) return;
   markSent('checklist');
   window.location.href = 'mailto:Inspections@FinePointAssociates.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
@@ -3741,7 +3753,7 @@ function openFollowUpEmailModal() {
   var rep = collectRep();
   document.getElementById('followup-deadline').value = dueDate30(p);
   var sd = p.date ? new Date(p.date+'T12:00:00').toLocaleDateString('en-US',{month:'numeric',day:'numeric',year:'2-digit'}) : '';
-  document.getElementById('followup-subject').value = 'NSPIRE Inspection Report - ' + (p.name || '[Property Name]') + (sd ? ' - ' + sd : '');
+  document.getElementById('followup-subject').value = 'NSPIRE Inspection Checklist - ' + (p.name || '[Property Name]') + (sd ? ' - ' + sd : '');
   document.getElementById('followup-rep-name').value = rep.name;
   document.getElementById('followup-rep-email').value = rep.email;
   document.getElementById('followup-cc-email').value = rep.cc;
@@ -3783,7 +3795,7 @@ function sendFollowUpEmail() {
   body += 'Dear ' + repName + ',' + NL + NL;
   body += 'As follow up to the physical inspection of ' + propName
     + ' conducted by FinePoint Associates, LLC on ' + inspDateStr
-    + ', attached please find the completed deficiency summary report. '
+    + ', attached please find the completed inspection checklist. '
     + 'This document outlines all observed property standard deficiencies.' + NL + NL;
   body += 'To demonstrate that these deficiencies have been resolved, please submit '
     + 'documentation such as photographs and completed work orders by '
