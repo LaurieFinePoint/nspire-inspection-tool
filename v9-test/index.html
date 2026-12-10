@@ -2010,6 +2010,7 @@ function renderDeficiency(def, unitId) {
           <div class="photo-row" id="photos-${key}">
             <input type="file" accept="image/*" capture="environment" class="photo-input" id="photo-input-${key}"
               onchange="addPhoto('${key}', this)">
+            ${(state.photos[key] || []).map(src => '<img src="' + src + '" class="photo-thumb">').join('')}
             <button class="photo-add-btn" onclick="event.stopPropagation();document.getElementById('photo-input-${key}').click()">+</button>
           </div>
         </div>
@@ -3610,11 +3611,12 @@ function sendAcknowledgment() {
     'This notice is to confirm that on ' + dateStr + ', an NSPIRE physical inspection was conducted at ' + (p.name || 'your property') +
     (p.address ? ' (' + [p.address, p.city, p.state].filter(Boolean).join(', ') + ')' : '') +
     ' on behalf of ' + (p.client || 'the grantee') + ' by FinePoint Associates.\n\n' +
-    'The following life-threatening or severe deficiencies were identified and require correction within 24 hours of this notice:\n\n' +
+    'The following life-threatening or severe deficiencies were identified and require correction within 24 hours of the inspection:\n\n' +
     defList + '\n\n' +
     'ACTION REQUIRED:\n' +
-    'All deficiencies listed above must be corrected within 24 hours. Documentation of correction (work orders, photos, contractor invoices) must be sent to:\n\n' +
+    'The deficiencies listed above must be corrected within 24 hours of the inspection. Documentation of correction (work orders, photos, contractor invoices) must be emailed to:\n\n' +
     '  Inspections@FinePointAssociates.com\n\n' +
+    'Please put the property name in the subject line of your email, and label each work order, photo or invoice with the property name, the unit or location, and the deficiency it corrects.\n\n' +
     'Failure to correct these deficiencies within 24 hours may result in further action.\n\n' +
     '---\n' +
     'Sent to: ' + repName + (repTitle ? ', ' + repTitle : '') + '\n' +
@@ -3704,7 +3706,7 @@ function sendCompliantCopy() {
   var sd = p.date ? new Date(p.date+'T12:00:00').toLocaleDateString('en-US',{month:'numeric',day:'numeric',year:'2-digit'}) : '';
   var nf = Object.keys(state.findings || {}).length;
   var what = nf ? 'all deficiencies corrected on site' : 'no deficiencies';
-  var subject = 'NSPIRE Inspection Checklist (' + what + ') - ' + p.name + (sd ? ' - ' + sd : '');
+  var subject = (p.client ? p.client + ' ' : '') + 'Physical Inspection Checklist (' + what + ') - ' + p.name + (sd ? ' - ' + sd : '');
   var body = 'Attached is the inspection checklist for ' + p.name + ', inspected on ' + inspDateLong(p) + ' by ' + p.inspector + '. ' + (nf ? plural(nf, 'deficiency was', 'deficiencies were') + ' identified and corrected during the inspection. No further action is required.' : 'No deficiencies were observed.') + ' This copy is for FinePoint records; nothing was sent to the property.';
   if (!confirm('Your mail app will open with an email to Inspections@FinePointAssociates.com.\n\nBefore you tap Send, tap the paperclip and attach the checklist PDF you saved.')) return;
   markSent('checklist');
@@ -3753,7 +3755,7 @@ function openFollowUpEmailModal() {
   var rep = collectRep();
   document.getElementById('followup-deadline').value = dueDate30(p);
   var sd = p.date ? new Date(p.date+'T12:00:00').toLocaleDateString('en-US',{month:'numeric',day:'numeric',year:'2-digit'}) : '';
-  document.getElementById('followup-subject').value = 'NSPIRE Inspection Checklist - ' + (p.name || '[Property Name]') + (sd ? ' - ' + sd : '');
+  document.getElementById('followup-subject').value = (p.client ? p.client + ' ' : '') + 'Physical Inspection Checklist - ' + (p.name || '[Property Name]') + (sd ? ' - ' + sd : '');
   document.getElementById('followup-rep-name').value = rep.name;
   document.getElementById('followup-rep-email').value = rep.email;
   document.getElementById('followup-cc-email').value = rep.cc;
@@ -3796,7 +3798,7 @@ function sendFollowUpEmail() {
   body += 'As follow up to the physical inspection of ' + propName
     + ' conducted by FinePoint Associates, LLC on ' + inspDateStr
     + ', attached please find the completed inspection checklist. '
-    + 'This document outlines all observed property standard deficiencies.' + NL + NL;
+    + 'It lists the property standard deficiencies observed.' + NL + NL;
   body += 'To demonstrate that these deficiencies have been resolved, please submit '
     + 'documentation such as photographs and completed work orders by '
     + deadlineStr + '.' + NL + NL;
