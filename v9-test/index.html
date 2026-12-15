@@ -4002,6 +4002,8 @@ function openFollowUpEmailModal() {
   document.getElementById('followup-cc-email').value = rep.cc;
   var fp = document.querySelector('#followup-overlay .ack-header p');
   var fb = document.querySelector('#followup-overlay .btn-send-ack');
+  var fsub = document.getElementById('followup-subject');
+  if (fsub) { fsub.readOnly = senderReady(); fsub.style.background = senderReady() ? 'var(--gray-100)' : ''; }
   if (senderReady()) {
     if (fp) fp.textContent = 'Sends the checklist email from Inspections@FinePointAssociates.com with the checklist PDF attached. FinePoint sends the work order upload link separately.';
     if (fb) fb.textContent = 'Send Checklist';
