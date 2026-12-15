@@ -1175,7 +1175,8 @@
       <button type="button" class="link-btn" onclick="document.getElementById('draft-file-input').click()">Open a draft file saved from version 8 (.json)</button>
       <input type="file" id="draft-file-input" accept=".json,application/json" style="display:none" onchange="loadDraft(event)">
     </div>
-    <div class="home-version">NSPIRE Field Inspection Tool &middot; version 9</div>
+    <div style="text-align:center"><button type="button" class="link-btn" onclick="changeSendCode()">Change my sending code</button></div>
+    <div class="home-version">NSPIRE Field Inspection Tool &middot; version 9.1</div>
   </div>
 </div>
 
@@ -2555,32 +2556,59 @@ function buildSummary() {
   var openUrgentCount = urgent.filter(function(f){return !f.corrected;}).length;
   var missing = missingFields();
   var sent = state.sent || {};
+  var sentTo = state.sentTo || {};
+  var auto = senderReady();
+  var noSiteEmail = isCompliant || allFixed;
+  var waitingKinds = (state.outbox || []).filter(function(o){ return o.status === 'waiting'; }).map(function(o){ return o.kind; });
   html += '<div class="no-print">';
   if (missing.length) {
     html += '<div class="missing-list"><strong>Fill in before saving or sending:</strong><br>&bull; ' + missing.map(escHtml).join('<br>&bull; ')
       + '<br><button class="btn-export" style="background:var(--red);color:white;margin-top:10px;margin-bottom:0" onclick="switchTab(\'setup\')">Go to Project Tab</button></div>';
   }
   if (sent.notice24 || sent.checklist) {
-    html += '<div class="sent-log">' + (sent.notice24 ? '&#10003; 24-hour notice email opened ' + fmtStamp(sent.notice24) + '<br>' : '')
-      + (sent.checklist ? '&#10003; ' + ((isCompliant || allFixed) ? 'Copy to Inspections@ opened ' : 'Checklist email opened ') + fmtStamp(sent.checklist) : '') + '</div>';
+    var verb = auto ? 'sent' : 'email opened';
+    html += '<div class="sent-log">'
+      + (sent.notice24 ? '&#10003; 24-hour notice ' + verb + (sentTo.notice24 ? ' to ' + escHtml(sentTo.notice24) : '') + ' ' + fmtStamp(sent.notice24) + '<br>' : '')
+      + (sent.checklist ? '&#10003; ' + (noSiteEmail ? 'Checklist copy ' + verb + ' to Inspections@ ' : 'Checklist ' + verb + (sentTo.checklist ? ' to ' + escHtml(sentTo.checklist) : '') + ' ') + fmtStamp(sent.checklist) : '')
+      + '</div>';
   }
-  if (openUrgentCount > 0 && !sent.notice24) {
+  if (auto) html += outboxStatusHtml();
+  if (openUrgentCount > 0 && !sent.notice24 && waitingKinds.indexOf('notice24') === -1) {
     html += '<div style="background:#fdf3f2;border:2px solid var(--red);border-radius:10px;padding:14px 16px;margin-bottom:12px;font-size:13px;color:var(--red);line-height:1.6">'
       + '<strong>&#9888;&#65039; 24-Hour Notice Required</strong><br>'
       + plural(openUrgentCount, 'deficiency requires', 'deficiencies require') + ' a 24-hour notice to the property representative before you leave the site.</div>';
   }
+  var allDone = auto && sent.checklist && (openUrgentCount === 0 || sent.notice24);
   var n = 1;
+  if (allDone) {
+    html += '<div class="sent-log" style="font-size:14px"><strong>All done.</strong> Everything for this inspection has been sent. Nothing else to do.</div>';
+  } else {
   html += '<div style="background:#f0f4ff;border:1px solid #c7d4f0;border-radius:10px;padding:14px 16px;margin-bottom:12px;font-size:14px;color:#2d3344;line-height:1.9">'
-    + '<strong style="color:var(--navy);display:block;margin-bottom:6px">Complete these steps in order:</strong>'
-    + '<strong>Step ' + (n++) + '.</strong> Save Checklist PDF &mdash; choose <strong>Save to Files</strong>.<br>'
-    + (openUrgentCount > 0 ? '<strong>Step ' + (n++) + '.</strong> Send 24-Hour Notice.<br>' : '')
-    + (!(isCompliant || allFixed) ? '<strong>Step ' + (n++) + '.</strong> Send Checklist Email &mdash; attach the PDF you saved in Step 1.<br>' : '<strong>Step ' + (n++) + '.</strong> Send Checklist Copy to Inspections@ &mdash; attach the PDF you saved in Step 1. No email goes to the property.<br>')
-    + '</div>';
-  html += '<button class="btn-export" style="background:var(--navy);color:white" onclick="if(guardComplete())exportPDF()">&#128190; Save Checklist PDF</button>';
-  if (openUrgentCount > 0) html += '<button class="btn-export" style="background:var(--red);color:white" onclick="if(guardComplete())openAckModal()">&#9888;&#65039; Send 24-Hour Notice</button>';
-  if (!(isCompliant || allFixed)) html += '<button class="btn-export" style="background:var(--navy-light);color:white" onclick="if(guardComplete())openFollowUpEmailModal()">&#128231; Send Checklist Email</button>';
-  else html += '<button class="btn-export" style="background:var(--green);color:white" onclick="if(guardComplete())sendCompliantCopy()">&#128231; Send Checklist Copy to Inspections@</button>';
+    + '<strong style="color:var(--navy);display:block;margin-bottom:6px">Complete these steps in order:</strong>';
+  if (auto) {
+    html += (openUrgentCount > 0 ? '<strong>Step ' + (n++) + '.</strong> Send 24-Hour Notice.<br>' : '')
+      + (!noSiteEmail ? '<strong>Step ' + (n++) + '.</strong> Send Checklist. The PDF is attached automatically.<br>'
+                      : '<strong>Step ' + (n++) + '.</strong> Send Checklist Copy to Inspections@. Nothing goes to the property.<br>')
+      + '<span style="font-size:12px;color:var(--gray-600)">No internet? Send anyway. It goes out automatically once this device is online.</span>';
+  } else {
+    html += '<strong>Step ' + (n++) + '.</strong> Save Checklist PDF &mdash; choose <strong>Save to Files</strong>.<br>'
+      + (openUrgentCount > 0 ? '<strong>Step ' + (n++) + '.</strong> Send 24-Hour Notice.<br>' : '')
+      + (!noSiteEmail ? '<strong>Step ' + (n++) + '.</strong> Send Checklist Email &mdash; attach the PDF you saved in Step 1.<br>'
+                      : '<strong>Step ' + (n++) + '.</strong> Send Checklist Copy to Inspections@ &mdash; attach the PDF you saved in Step 1. No email goes to the property.<br>');
+  }
+  html += '</div>';
+  }
+  if (!auto) html += '<button class="btn-export" style="background:var(--navy);color:white" onclick="if(guardComplete())exportPDF()">&#128190; Save Checklist PDF</button>';
+  if (openUrgentCount > 0 && !(auto && (sent.notice24 || waitingKinds.indexOf('notice24') !== -1)))
+    html += '<button class="btn-export" style="background:var(--red);color:white" onclick="if(guardComplete())openAckModal()">&#9888;&#65039; Send 24-Hour Notice</button>';
+  var checklistDone = auto && (sent.checklist || waitingKinds.indexOf('checklist') !== -1 || waitingKinds.indexOf('copy') !== -1);
+  if (!checklistDone) {
+    if (!noSiteEmail) html += '<button class="btn-export" style="background:var(--navy-light);color:white" onclick="if(guardComplete())openFollowUpEmailModal()">&#128231; ' + (auto ? 'Send Checklist' : 'Send Checklist Email') + '</button>';
+    else html += '<button class="btn-export" style="background:var(--green);color:white" onclick="if(guardComplete())sendCompliantCopy()">&#128231; Send Checklist Copy to Inspections@</button>';
+  }
+  if (auto) html += '<button class="btn-export" style="background:white;color:var(--navy);border:1.5px solid var(--gray-300)" onclick="if(guardComplete())exportPDF()">&#128190; Save a Copy of the PDF (optional)</button>';
   html += '<button class="btn-export" style="background:white;color:var(--navy);border:2px solid var(--navy)" onclick="goHome()">Back to My Inspections</button>';
+  if (auto) html += '<p class="export-note"><button type="button" class="link-btn" onclick="changeSendCode()">Enter Sending Code</button></p>';
   html += '<p class="export-note">Everything is saved on this device automatically. This inspection stays in My Inspections until you delete it.</p>';
   html += '</div>';
 
@@ -3017,7 +3045,9 @@ function buildRecord() {
     corrected: state.corrected,
     observations: state.observations,
     started: state.started,
-    sent: state.sent || {}
+    sent: state.sent || {},
+    sentTo: state.sentTo || {},
+    outbox: state.outbox || []
   };
 }
 
@@ -3106,7 +3136,11 @@ function inspCardHtml(r, kind) {
   var where = [p.city, fmtDate(p.date)].filter(Boolean).join(' · ');
   var unitsTxt = (r.units || []).length + ' unit' + ((r.units || []).length === 1 ? '' : 's');
   var status = '', cls = kind, color = 'var(--gray-600)';
-  if (kind === 'progress') {
+  var waiting = (r.outbox || []).filter(function(o) { return o.status === 'waiting'; }).length;
+  if (kind !== 'sent' && waiting) {
+    cls = 'progress'; color = '#9a6b12';
+    status = '\u23F3 Waiting to send. Goes out automatically when this device is online.';
+  } else if (kind === 'progress') {
     var late = p.date && p.date < todayStr();
     if (late) { cls = 'ready'; color = 'var(--red)'; status = 'Checklist NOT sent — inspection was ' + fmtDate(p.date); }
     else { color = '#9a6b12'; status = 'In progress · ' + nDef + ' deficienc' + (nDef === 1 ? 'y' : 'ies') + ' flagged'; }
@@ -3262,6 +3296,8 @@ function applyRecord(rec) {
   state.status = rec.status || 'prep';
   state.createdAt = rec.createdAt;
   state.sent = rec.sent || {};
+  state.sentTo = rec.sentTo || {};
+  state.outbox = rec.outbox || [];
   state.units = rec.units || [];
   state.areas = rec.areas || { outside: true, inside: true, units: true };
   state.sroMode = !!rec.sroMode;
@@ -3289,6 +3325,8 @@ function resetInspection() {
   state.status = 'prep';
   state.createdAt = null;
   state.sent = {};
+  state.sentTo = {};
+  state.outbox = [];
   state.project = {};
   state.units = [];
   state.areas = { outside: true, inside: true, units: true };
@@ -3418,6 +3456,8 @@ function initApp() {
   setupView.addEventListener('change', autoSave);
   resetInspection();
   migrateV8AutoSave().then(renderHome, renderHome);
+  startOutboxWatch();
+  loadSenderConfig().then(function() { renderHome(); processOutbox(); });
 }
 
 // ===== PROPERTY LIST (from FreeAgent, no addresses) =====
@@ -3522,6 +3562,205 @@ document.addEventListener('click', function(e) {
   var box = document.getElementById('prop-matches');
   if (box && !e.target.closest('#prop-matches') && e.target.id !== 'proj-name') box.style.display = 'none';
 });
+
+// ===== SENDING THROUGH THE INSPECTIONS@ GOOGLE SCRIPT =====
+// The script's address comes from sender-config.json next to this page.
+// While it is empty, the tool uses the mail app as before.
+var _outboxBusy = false;
+var _outboxAgain = false;
+var _codeAlertShown = false;
+
+function senderUrl() {
+  try { return localStorage.getItem('nspire_sender_url') || ''; } catch (e) { return ''; }
+}
+function senderReady() { return !!senderUrl(); }
+
+function loadSenderConfig() {
+  if (location.protocol === 'file:') return Promise.resolve();
+  return fetch('sender-config.json?t=' + Date.now(), { cache: 'no-store' })
+    .then(function(r) { return r.ok ? r.json() : null; })
+    .then(function(cfg) {
+      if (!cfg) return;
+      try {
+        var url = String(cfg.senderUrl || '').trim();
+        if (url) localStorage.setItem('nspire_sender_url', url);
+        else localStorage.removeItem('nspire_sender_url');
+      } catch (e) {}
+    })
+    .catch(function() { /* offline: keep the last saved address */ });
+}
+
+function getSendCode(forceAsk) {
+  var code = '';
+  try { code = localStorage.getItem('nspire_send_code') || ''; } catch (e) {}
+  if (code && !forceAsk) return code;
+  var entered = prompt('Enter your sending code.\n\nLaurie gave you this code. You only need to enter it once on this device.', '');
+  if (!entered) return '';
+  entered = entered.trim();
+  try { localStorage.setItem('nspire_send_code', entered); } catch (e) {}
+  return entered;
+}
+
+function changeSendCode() {
+  try { localStorage.removeItem('nspire_send_code'); } catch (e) {}
+  _codeAlertShown = false;
+  if (getSendCode(true)) processOutbox();
+}
+
+function pdfBase64() {
+  var uri = buildChecklistPdf().output('datauristring');
+  return uri.substring(uri.indexOf(',') + 1);
+}
+
+// Put an email in this inspection's outbox, then try to send right away
+function queueEmail(kind, to, cc, subject, body, withPdf) {
+  if (!getSendCode(false)) {
+    alert('Nothing was sent. A sending code is needed. Ask Laurie for yours.');
+    return;
+  }
+  var item = {
+    id: newId(), kind: kind, to: to, cc: cc, subject: subject, body: body,
+    property: (state.project && state.project.name) || '',
+    createdAt: new Date().toISOString(), status: 'waiting'
+  };
+  if (withPdf) {
+    try {
+      item.pdfBase64 = pdfBase64();
+      item.pdfName = checklistFileName();
+    } catch (e) {
+      alert('The checklist PDF could not be created, so nothing was sent: ' + e.message);
+      return;
+    }
+  }
+  state.outbox = (state.outbox || []).filter(function(o) { return !(o.kind === kind && o.status === 'waiting'); });
+  state.outbox.push(item);
+  saveNow().then(function() {
+    buildSummary();
+    processOutbox();
+  });
+}
+
+function outboxWaiting(rec, kinds) {
+  return (rec.outbox || []).filter(function(o) { return o.status === 'waiting' && (!kinds || kinds.indexOf(o.kind) !== -1); });
+}
+
+function postToSender(item, code) {
+  var payload = {
+    code: code, id: item.id, kind: item.kind, to: item.to, cc: item.cc,
+    subject: item.subject, body: item.body, property: item.property
+  };
+  if (item.pdfBase64) { payload.pdfBase64 = item.pdfBase64; payload.pdfName = item.pdfName; }
+  return fetch(senderUrl(), {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload),
+    redirect: 'follow'
+  }).then(function(r) { return r.json(); });
+}
+
+// Saves a send result to the newest copy of the inspection: the open one, or the one on the device
+function saveResult(job, fn) {
+  if (job.rec.id === state.id) {
+    var it = (state.outbox || []).filter(function(o) { return o.id === job.item.id; })[0];
+    if (!it) return Promise.resolve();
+    fn(state, it);
+    return saveNow();
+  }
+  return dbGet(job.rec.id).then(function(r) {
+    if (!r) return;
+    var it = (r.outbox || []).filter(function(o) { return o.id === job.item.id; })[0];
+    if (!it) return;
+    fn(r, it);
+    return dbPut(r);
+  });
+}
+
+// Applies a confirmed send to a record (or to the open inspection)
+function applySent(target, item, sentAt) {
+  item.status = 'sent';
+  item.sentAt = sentAt;
+  delete item.pdfBase64;
+  delete item.lastError;
+  target.sent = target.sent || {};
+  var key = item.kind === 'notice24' ? 'notice24' : 'checklist';
+  target.sent[key] = sentAt;
+  target.sentTo = target.sentTo || {};
+  target.sentTo[key] = item.kind === 'copy' ? 'Inspections@' : (Array.isArray(item.to) ? item.to.join(', ') : item.to);
+  if (key === 'checklist') target.status = 'sent';
+}
+
+function processOutbox() {
+  if (!senderReady()) return Promise.resolve();
+  if (_outboxBusy) { _outboxAgain = true; return Promise.resolve(); }
+  var code = '';
+  try { code = localStorage.getItem('nspire_send_code') || ''; } catch (e) {}
+  if (!code) return Promise.resolve();
+  _outboxBusy = true;
+  var changedOpen = false;
+  return dbAll().then(function(all) {
+    var jobs = [];
+    (all || []).forEach(function(rec) {
+      var isOpen = rec.id === state.id;
+      var items = isOpen ? (state.outbox || []) : (rec.outbox || []);
+      items.filter(function(o) { return o.status === 'waiting'; }).forEach(function(item) {
+        jobs.push({ rec: rec, isOpen: isOpen, item: item });
+      });
+    });
+    var chain = Promise.resolve();
+    jobs.forEach(function(job) {
+      chain = chain.then(function() {
+        return postToSender(job.item, code).then(function(res) {
+          return saveResult(job, function(target, item) {
+            if (res && res.ok) {
+              applySent(target, item, res.sentAt || new Date().toISOString());
+            } else if (res && res.error === 'bad_code') {
+              item.lastError = 'Sending code not accepted';
+              try { localStorage.removeItem('nspire_send_code'); } catch (e) {}
+              if (!_codeAlertShown) {
+                _codeAlertShown = true;
+                setTimeout(function() { alert('Your sending code was not accepted, so nothing was sent. Tap "Enter Sending Code" on the Summary tab and try again, or ask Laurie for your code.'); }, 50);
+              }
+            } else {
+              item.lastError = (res && res.message) || 'Not sent';
+            }
+            if (target === state) changedOpen = true;
+          });
+        }).catch(function() {
+          // No connection or no answer: the email stays waiting and is tried again later
+        });
+      });
+    });
+    return chain;
+  }).then(function() {
+    _outboxBusy = false;
+    if (_outboxAgain) { _outboxAgain = false; setTimeout(processOutbox, 0); }
+    var onSummary = document.getElementById('view-summary') && document.getElementById('view-summary').classList.contains('active');
+    if (changedOpen && onSummary) buildSummary();
+    if (document.getElementById('view-home').classList.contains('active')) renderHome();
+  }, function() {
+    _outboxBusy = false;
+    if (_outboxAgain) { _outboxAgain = false; setTimeout(processOutbox, 0); }
+  });
+}
+
+function startOutboxWatch() {
+  window.addEventListener('online', function() { processOutbox(); });
+  document.addEventListener('visibilitychange', function() { if (!document.hidden) processOutbox(); });
+  setInterval(processOutbox, 60000);
+}
+
+function outboxStatusHtml() {
+  var html = '';
+  var labels = { notice24: '24-hour notice', checklist: 'Checklist', copy: 'Checklist copy to Inspections@' };
+  (state.outbox || []).forEach(function(o) {
+    if (o.status === 'waiting') {
+      html += '<div class="install-box todo" style="margin-bottom:10px"><strong>&#9203; ' + labels[o.kind] + ' is waiting to send.</strong> '
+        + 'It goes out automatically when this device is online with the tool open.'
+        + (o.lastError ? '<br><span style="color:var(--red)">Last try: ' + escHtml(o.lastError) + '</span>' : '') + '</div>';
+    }
+  });
+  return html;
+}
 
 // ===== SRO MODE =====
 // These Inside standards only apply when a property has shared kitchens/bathrooms
@@ -3629,6 +3868,7 @@ function sendAcknowledgment() {
   const inspEmail2 = inspData2.email || 'Inspections@FinePointAssociates.com';
   const ccList2 = ['Inspections@FinePointAssociates.com'].concat(collectRep().cc.split(',').map(function(x){return x.trim();}))
     .filter(function(v, i, a) { return v && a.indexOf(v) === i; }).join(',');
+  if (senderReady()) { closeAckModal(); queueEmail('notice24', [repEmail], ccList2.split(','), subject, body, false); return; }
   const mailtoUrl2 = 'mailto:' + encodeURIComponent(repEmail)
     + '?cc=' + encodeURIComponent(ccList2)
     + '&subject=' + encodeURIComponent(subject)
@@ -3708,6 +3948,7 @@ function sendCompliantCopy() {
   var what = nf ? 'all deficiencies corrected on site' : 'no deficiencies';
   var subject = (p.client ? p.client + ' ' : '') + 'Physical Inspection Checklist (' + what + ') - ' + p.name + (sd ? ' - ' + sd : '');
   var body = 'Attached is the inspection checklist for ' + p.name + ', inspected on ' + inspDateLong(p) + ' by ' + p.inspector + '. ' + (nf ? plural(nf, 'deficiency was', 'deficiencies were') + ' identified and corrected during the inspection. No further action is required.' : 'No deficiencies were observed.') + ' This copy is for FinePoint records; nothing was sent to the property.';
+  if (senderReady()) { queueEmail('copy', ['Inspections@FinePointAssociates.com'], [], subject, body, true); return; }
   if (!confirm('Your mail app will open with an email to Inspections@FinePointAssociates.com.\n\nBefore you tap Send, tap the paperclip and attach the checklist PDF you saved.')) return;
   markSent('checklist');
   window.location.href = 'mailto:Inspections@FinePointAssociates.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
@@ -3759,6 +4000,15 @@ function openFollowUpEmailModal() {
   document.getElementById('followup-rep-name').value = rep.name;
   document.getElementById('followup-rep-email').value = rep.email;
   document.getElementById('followup-cc-email').value = rep.cc;
+  var fp = document.querySelector('#followup-overlay .ack-header p');
+  var fb = document.querySelector('#followup-overlay .btn-send-ack');
+  if (senderReady()) {
+    if (fp) fp.textContent = 'Sends the checklist email from Inspections@FinePointAssociates.com with the checklist PDF attached. FinePoint sends the work order upload link separately.';
+    if (fb) fb.textContent = 'Send Checklist';
+  } else {
+    if (fp) fp.textContent = 'Opens your email app with the checklist email pre-filled. Inspections@FinePointAssociates.com is copied automatically. FinePoint sends the work order upload link separately.';
+    if (fb) fb.textContent = 'Open in Email App';
+  }
   document.getElementById('followup-overlay').classList.add('open');
 }
 
@@ -3820,6 +4070,7 @@ function sendFollowUpEmail() {
   var ccList = ['Inspections@FinePointAssociates.com'].concat(extraCc.split(',').map(function(x){return x.trim();}))
     .filter(function(v, i, a) { return v && a.indexOf(v) === i; }).join(',');
 
+  if (senderReady()) { closeFollowUpEmailModal(); queueEmail('checklist', [repEmail], ccList.split(','), subject, body, true); return; }
   var mailtoUrl = 'mailto:' + encodeURIComponent(repEmail)
     + '?cc=' + encodeURIComponent(ccList)
     + '&subject=' + encodeURIComponent(subject)

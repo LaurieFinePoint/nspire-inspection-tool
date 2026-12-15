@@ -1,7 +1,7 @@
 // NSPIRE Field Inspection Tool: offline support.
 // Keeps a copy of the tool on the device so it opens with no internet.
 // When there is internet, it checks GitHub for a newer version first (for up to 3 seconds).
-const CACHE = 'nspire-tool-9.0.0';
+const CACHE = 'nspire-tool-9.1.0';
 const FILES = ['./', './index.html', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function(event) {
@@ -56,6 +56,8 @@ self.addEventListener('fetch', function(event) {
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // The sender address file always comes from GitHub, never from the stored copy
+  if (url.pathname.endsWith('/sender-config.json')) return;
   if (isPage(req, url)) {
     event.respondWith(pageFromNetworkOrCache(req));
     return;
