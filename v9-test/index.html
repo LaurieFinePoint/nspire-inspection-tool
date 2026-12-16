@@ -1136,6 +1136,7 @@
       height: 1.35in !important; object-fit: cover !important; margin: 4pt 4pt 0 0 !important; }
     .compliant-banner, .noncompliant-banner { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   }
+.auto-send .ack-email-note { display: none; }
 </style>
 </head>
 <body>
@@ -3573,7 +3574,11 @@ var _codeAlertShown = false;
 function senderUrl() {
   try { return localStorage.getItem('nspire_sender_url') || ''; } catch (e) { return ''; }
 }
-function senderReady() { return !!senderUrl(); }
+function senderReady() {
+  var on = !!senderUrl();
+  if (document.body) document.body.classList.toggle('auto-send', on);
+  return on;
+}
 
 function loadSenderConfig() {
   if (location.protocol === 'file:') return Promise.resolve();
@@ -3756,10 +3761,18 @@ function outboxStatusHtml() {
     if (o.status === 'waiting') {
       html += '<div class="install-box todo" style="margin-bottom:10px"><strong>&#9203; ' + labels[o.kind] + ' is waiting to send.</strong> '
         + 'It goes out automatically when this device is online with the tool open.'
-        + (o.lastError ? '<br><span style="color:var(--red)">Last try: ' + escHtml(o.lastError) + '</span>' : '') + '</div>';
+        + (o.lastError ? '<br><span style="color:var(--red)">Last try: ' + escHtml(o.lastError) + '</span>' : '')
+        + '<br><button type="button" class="btn btn-secondary" style="margin-top:8px" onclick="cancelOutboxItem(\'' + o.id + '\')">Cancel this email so I can fix and resend it</button></div>';
     }
   });
   return html;
+}
+
+// Removes a waiting email so the inspector can correct the details and send again
+function cancelOutboxItem(id) {
+  if (!confirm('Cancel this email? It will not be sent. You can correct the details and send it again.')) return;
+  state.outbox = (state.outbox || []).filter(function(o) { return o.id !== id; });
+  Promise.resolve(saveNow()).then(function() { buildSummary(); });
 }
 
 // ===== SRO MODE =====
