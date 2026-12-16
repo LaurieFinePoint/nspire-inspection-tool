@@ -1270,8 +1270,9 @@
       <div id="sample-status" style="display:none;border-radius:8px;padding:10px 14px;font-size:13px;margin-bottom:4px;line-height:1.5"></div>
       <div class="form-group">
         <label>Add Unit Numbers / IDs</label>
+          <p style="font-size:13px;color:var(--gray-600);margin:0 0 6px">Type a unit number and tap <strong>+</strong>. It appears below. Do this for each unit, or type several at once with commas (101, 102, 103).</p>
         <div class="unit-add-row">
-          <input type="text" id="unit-input" placeholder="e.g. 101, 102, 103 or A-1, A-2" onkeydown="if(event.key==='Enter')addUnit()">
+          <input type="text" id="unit-input" placeholder="Type a unit number, then tap +" onkeydown="if(event.key==='Enter')addUnit()" onblur="if(this.value.trim())addUnit()">
           <button class="btn-add-unit" onclick="addUnit()">+</button>
         </div>
         <div class="unit-tags" id="unit-tags"></div>
@@ -1881,8 +1882,22 @@ function addUnit() {
 }
 
 function removeUnit(u) {
+  var prefix = 'unit_' + u + '__';
+  var hasFindings = Object.keys(state.findings || {}).some(function(k) { return k.indexOf(prefix) === 0; });
+  var hasObs = (state.observations || []).some(function(o) { return o.unitId === u; });
+  if (state.started && (hasFindings || hasObs)) {
+    alert('Unit ' + u + ' has deficiencies or observations recorded, so it cannot be removed. If this unit was not inspected, remove those first.');
+    return;
+  }
   state.units = state.units.filter(x => x !== u);
+  if (state.currentUnit === u) state.currentUnit = state.units[0] || null;
   renderUnitTags();
+  if (state.started) {
+    buildAllChecklists();
+    if (typeof renderAllObservationPanels === 'function') renderAllObservationPanels();
+    updateProgress();
+    updateTabCounts();
+  }
   autoSave();
 }
 
@@ -1911,6 +1926,8 @@ function checkSampleSize() {
 }
 
 function startInspection(resuming) {
+  var pendingUnit = document.getElementById('unit-input');
+  if (pendingUnit && pendingUnit.value.trim()) addUnit();
   const name = document.getElementById('proj-name').value.trim();
   if (!resuming) {
     if (!name) { alert('Please enter a project name.'); return; }
@@ -2585,7 +2602,8 @@ function buildSummary() {
     html += '<div class="sent-log" style="font-size:14px"><strong>All done.</strong> Everything for this inspection has been sent. Nothing else to do.</div>';
   } else {
   html += '<div style="background:#f0f4ff;border:1px solid #c7d4f0;border-radius:10px;padding:14px 16px;margin-bottom:12px;font-size:14px;color:#2d3344;line-height:1.9">'
-    + '<strong style="color:var(--navy);display:block;margin-bottom:6px">Complete these steps in order:</strong>';
+    + '<strong style="color:var(--navy);display:block;margin-bottom:6px">Complete these steps in order:</strong>'
+    + ((state.units || []).length ? '<span style="display:block;font-size:13px;line-height:1.5;margin-bottom:6px;color:#9a6b12">Before sending: if you listed extra units you did not inspect, remove them on the Project tab (tap the &#10005; on the unit). Every listed unit prints on the checklist as inspected.</span>' : '');
   if (auto) {
     html += (openUrgentCount > 0 ? '<strong>Step ' + (n++) + '.</strong> Send 24-Hour Notice.<br>' : '')
       + (!noSiteEmail ? '<strong>Step ' + (n++) + '.</strong> Send Checklist. The PDF is attached automatically.<br>'
